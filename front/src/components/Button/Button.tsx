@@ -1,6 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-
-export type ButtonVariant = 'primary' | 'secondary' | 'icon' | 'icon-danger'
+import type { ButtonVariant } from '../../types'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant

@@ -1,18 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { AuthLayout } from '../../components/AuthLayout'
+import { AuthLayout } from '../../components/AuthLayout/AuthLayout'
+import { login } from '../../services'
+import type { FeedbackMessage } from '../../types'
 
 function Login() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error'
-    message: string
-  } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!email.trim() || !password) {
       setFeedback({
@@ -21,8 +21,21 @@ function Login() {
       })
       return
     }
-    localStorage.setItem('papyrus_auth', 'true')
-    navigate('/')
+
+    setLoading(true)
+    setFeedback(null)
+    try {
+      await login(email, password)
+      navigate('/')
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Erreur lors de la connexion.',
+      })
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -70,8 +83,8 @@ function Login() {
           </div>
         )}
 
-        <button type="submit" className="submit-btn">
-          Se connecter
+        <button type="submit" className="submit-btn" disabled={loading}>
+          {loading ? 'Connexion...' : 'Se connecter'}
         </button>
       </form>
     </AuthLayout>

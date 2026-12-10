@@ -1,7 +1,4 @@
-export interface QueryTabItem {
-  id: string
-  title: string
-}
+import type { QueryTabItem } from '../../types'
 
 interface QueryTabsProps {
   tabs: QueryTabItem[]

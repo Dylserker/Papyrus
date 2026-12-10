@@ -3,43 +3,71 @@ import { Button } from '../../components/Button/Button'
 import { Input } from '../../components/Input/Input'
 import { Select } from '../../components/Select/Select'
 import { Sidebar } from '../../components/Sidebar/Sidebar'
+import { DB_ENVIRONMENTS, DB_TYPES } from '../../constants'
+import { useSidebar } from '../../hooks'
+import { createConnection } from '../../services'
+import type { FeedbackMessage } from '../../types'
 import '../Home/Home.css'
 
-const DB_TYPES = [
-  { value: 'Oracle', label: 'Oracle' },
-  { value: 'SQL Server', label: 'SQL Server' },
-  { value: 'MariaDB', label: 'MariaDB' },
-  { value: 'PostgreSQL', label: 'PostgreSQL' },
-]
-
 function ImportDb() {
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { sidebarOpen, toggleSidebar } = useSidebar()
   const [dbType, setDbType] = useState('Oracle')
+  const [environment, setEnvironment] = useState('Production')
   const [name, setName] = useState('')
   const [host, setHost] = useState('')
   const [port, setPort] = useState('1521')
   const [database, setDatabase] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [feedback, setFeedback] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !host.trim() || !database.trim()) {
-      setFeedback('Veuillez renseigner le nom, l’hôte et la base de données.')
+      setFeedback({
+        type: 'error',
+        message: 'Veuillez renseigner le nom, l’hôte et la base de données.',
+      })
       return
     }
-    setFeedback(
-      `Connexion "${name}" (${dbType}) prête à être importée (non reliée au backend).`,
-    )
+
+    setLoading(true)
+    setFeedback(null)
+    try {
+      await createConnection({
+        name,
+        dbType,
+        host,
+        port: Number(port) || 1521,
+        databaseName: database,
+        username,
+        password,
+        environment,
+      })
+      setFeedback({
+        type: 'success',
+        message: `Connexion "${name}" (${dbType}) importée et enregistrée.`,
+      })
+      setName('')
+      setHost('')
+      setDatabase('')
+      setUsername('')
+      setPassword('')
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : "Erreur lors de l'import.",
+      })
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <div className="workspace">
-      <Sidebar
-        isOpen={sidebarOpen}
-        onToggle={() => setSidebarOpen((prev) => !prev)}
-      />
+      <Sidebar isOpen={sidebarOpen} onToggle={toggleSidebar} />
 
       <main className="main-content import-page-center">
         <section className="import-card">
@@ -56,6 +84,14 @@ function ImportDb() {
                 value={dbType}
                 onChange={(e) => setDbType(e.target.value)}
                 options={DB_TYPES}
+              />
+
+              <Select
+                id="db-env"
+                label="Environnement"
+                value={environment}
+                onChange={(e) => setEnvironment(e.target.value)}
+                options={DB_ENVIRONMENTS}
               />
 
               <Input
@@ -111,27 +147,20 @@ function ImportDb() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-
-              <Input
-                id="db-file"
-                label="Ou importer un fichier (.sql / .json)"
-                type="file"
-                accept=".sql,.json"
-              />
             </div>
 
             {feedback && (
-              <div className="feedback-banner success" role="status">
-                {feedback}
+              <div
+                className={`feedback-banner ${feedback.type}`}
+                role="status"
+              >
+                {feedback.message}
               </div>
             )}
 
             <div className="import-actions">
-              <Button type="button" variant="secondary">
-                Tester la connexion
-              </Button>
-              <Button type="submit" variant="primary">
-                Importer la BDD
+              <Button type="submit" variant="primary" disabled={loading}>
+                {loading ? 'Import...' : 'Importer la BDD'}
               </Button>
             </div>
           </form>

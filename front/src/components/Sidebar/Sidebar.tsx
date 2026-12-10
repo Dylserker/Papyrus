@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { REPORT_FORMATS } from '../../constants'
+import { clearAuthSession, getAuthUser } from '../../services'
+import type { ReportFormat } from '../../types'
 import { Button } from '../Button/Button'
 import { Modal } from '../Modal/Modal'
-
-const EXPORT_FORMATS = ['HTML', 'Excel', 'CSV', 'PDF', 'XML'] as const
 
 interface SidebarProps {
   isOpen: boolean
@@ -13,12 +14,12 @@ interface SidebarProps {
 export function Sidebar({ isOpen, onToggle }: SidebarProps) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const currentUser = getAuthUser()
   const [exportOpen, setExportOpen] = useState(false)
-  const [exportFormat, setExportFormat] =
-    useState<(typeof EXPORT_FORMATS)[number]>('HTML')
+  const [exportFormat, setExportFormat] = useState<ReportFormat>('HTML')
 
   const handleLogout = () => {
-    localStorage.removeItem('papyrus_auth')
+    clearAuthSession()
     navigate('/login')
   }
   return (
@@ -175,6 +176,29 @@ export function Sidebar({ isOpen, onToggle }: SidebarProps) {
 
           <button
             type="button"
+            className={`nav-item ${pathname === '/rapports-en-cours' ? 'active' : ''}`}
+            onClick={() => navigate('/rapports-en-cours')}
+            title="Rapports en cours"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 6v6l4 2"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M21 12a9 9 0 1 1-2.64-6.36"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+            {isOpen && <span>Rapports en cours</span>}
+          </button>
+
+          <button
+            type="button"
             className="nav-item"
             onClick={() => setExportOpen(true)}
             title="Exporter"
@@ -207,6 +231,32 @@ export function Sidebar({ isOpen, onToggle }: SidebarProps) {
             </svg>
             {isOpen && <span>Liste des Versions</span>}
           </button>
+
+          {currentUser?.role === 'super_admin' && (
+            <button
+              type="button"
+              className={`nav-item ${pathname === '/admin' ? 'active' : ''}`}
+              onClick={() => navigate('/admin')}
+              title="Super Admin"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle
+                  cx="12"
+                  cy="8"
+                  r="4"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="M4 20a8 8 0 0 1 16 0"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+              {isOpen && <span>Super Admin</span>}
+            </button>
+          )}
         </nav>
       </div>
 
@@ -239,7 +289,7 @@ export function Sidebar({ isOpen, onToggle }: SidebarProps) {
           En quel format voulez-vous l&apos;export de votre requête ?
         </p>
         <div className="radio-list">
-          {EXPORT_FORMATS.map((fmt) => (
+          {REPORT_FORMATS.map((fmt) => (
             <label key={fmt} className="radio-item">
               <input
                 type="radio"

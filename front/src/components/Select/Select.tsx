@@ -1,9 +1,5 @@
 import type { SelectHTMLAttributes } from 'react'
-
-export interface SelectOption {
-  value: string
-  label: string
-}
+import type { SelectOption } from '../../types'
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string

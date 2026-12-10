@@ -1,59 +1,32 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button/Button'
 import { Input } from '../../components/Input/Input'
 import { Select } from '../../components/Select/Select'
 import { Sidebar } from '../../components/Sidebar/Sidebar'
+import {
+  REPORT_DAYS,
+  REPORT_DESTINATIONS,
+  REPORT_FORMATS,
+  REPORT_MONTHS,
+  REPORT_ORDINALS,
+  REPORT_WEEKDAY_OPTIONS,
+} from '../../constants'
+import { useSidebar } from '../../hooks'
+import { createReport, listQueries, type ApiQuery } from '../../services'
+import type {
+  Destination,
+  EndMode,
+  FeedbackMessage,
+  Periodicity,
+  ReportFormat,
+} from '../../types'
 import '../Home/Home.css'
 
-type Destination = 'email' | 'directory'
-type Periodicity = 'once' | 'daily' | 'weekly' | 'monthly' | 'yearly'
-type EndMode = 'never' | 'after' | 'date'
-type ReportFormat = 'HTML' | 'Excel' | 'CSV' | 'PDF' | 'XML'
-
-const DESTINATIONS = [
-  { value: 'email', label: 'Email' },
-  { value: 'directory', label: 'Répertoire' },
-]
-
-const DAYS = [
-  'Lundi',
-  'Mardi',
-  'Mercredi',
-  'Jeudi',
-  'Vendredi',
-  'Samedi',
-  'Dimanche',
-]
-
-const MONTHS = [
-  { value: '1', label: 'Janvier' },
-  { value: '2', label: 'Février' },
-  { value: '3', label: 'Mars' },
-  { value: '4', label: 'Avril' },
-  { value: '5', label: 'Mai' },
-  { value: '6', label: 'Juin' },
-  { value: '7', label: 'Juillet' },
-  { value: '8', label: 'Août' },
-  { value: '9', label: 'Septembre' },
-  { value: '10', label: 'Octobre' },
-  { value: '11', label: 'Novembre' },
-  { value: '12', label: 'Décembre' },
-]
-
-const ORDINALS = [
-  { value: '1', label: 'Premier' },
-  { value: '2', label: 'Deuxième' },
-  { value: '3', label: 'Troisième' },
-  { value: '4', label: 'Quatrième' },
-  { value: 'last', label: 'Dernier' },
-]
-
-const WEEKDAY_OPTIONS = DAYS.map((d) => ({ value: d, label: d }))
-
-const FORMATS: ReportFormat[] = ['HTML', 'Excel', 'CSV', 'PDF', 'XML']
-
 function Report() {
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { sidebarOpen, toggleSidebar } = useSidebar()
+  const [queries, setQueries] = useState<ApiQuery[]>([])
+  const [queryId, setQueryId] = useState<string>('')
+  const [reportName, setReportName] = useState('')
   const [destination, setDestination] = useState<Destination>('email')
   const [periodicity, setPeriodicity] = useState<Periodicity>('weekly')
   const [interval, setInterval] = useState('1')
@@ -73,15 +46,24 @@ function Report() {
   const [endDate, setEndDate] = useState('')
   const [format, setFormat] = useState<ReportFormat>('Excel')
 
-  // Email
   const [skipEmptyAttachment, setSkipEmptyAttachment] = useState(false)
   const [emailTo, setEmailTo] = useState('')
   const [emailSubject, setEmailSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
-
-  // Répertoire
   const [directoryPath, setDirectoryPath] = useState('')
-  const [feedback, setFeedback] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
+
+  useEffect(() => {
+    listQueries()
+      .then((res) => {
+        setQueries(res.queries)
+        if (res.queries[0]) {
+          setQueryId(String(res.queries[0].id))
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const toggleDay = (day: string) => {
     setSelectedDays((prev) =>
@@ -89,19 +71,65 @@ function Report() {
     )
   }
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setFeedback(
-      `Paramétrage du rapport (${format}, ${periodicity}) enregistré en local (non relié au backend).`,
-    )
+    if (!reportName.trim()) {
+      setFeedback({
+        type: 'error',
+        message: 'Veuillez renseigner un nom pour le rapport.',
+      })
+      return
+    }
+
+    setLoading(true)
+    setFeedback(null)
+    try {
+      await createReport({
+        queryId: queryId ? Number(queryId) : null,
+        name: reportName.trim(),
+        destination,
+        periodicity,
+        intervalValue: Number(interval) || 1,
+        weekdays: periodicity === 'weekly' ? selectedDays : [],
+        monthlyMode: periodicity === 'monthly' ? monthlyMode : null,
+        monthDay: periodicity === 'monthly' ? Number(monthDay) : null,
+        monthOrdinal: periodicity === 'monthly' ? monthOrdinal : null,
+        monthWeekday: periodicity === 'monthly' ? monthWeekday : null,
+        yearDay: periodicity === 'yearly' ? Number(yearDay) : null,
+        yearMonth: periodicity === 'yearly' ? Number(yearMonth) : null,
+        executionTime: `${time}:00`,
+        startDate: startDate || null,
+        endMode,
+        occurrences: endMode === 'after' ? Number(occurrences) : null,
+        endDate: endMode === 'date' ? endDate || null : null,
+        format,
+        skipEmptyAttachment,
+        emailTo: destination === 'email' ? emailTo : null,
+        emailSubject: destination === 'email' ? emailSubject : null,
+        emailBody: destination === 'email' ? emailBody : null,
+        directoryPath: destination === 'directory' ? directoryPath : null,
+      })
+
+      setFeedback({
+        type: 'success',
+        message: `Rapport "${reportName.trim()}" planifié et enregistré.`,
+      })
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Erreur lors de la création du rapport.',
+      })
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <div className="workspace">
-      <Sidebar
-        isOpen={sidebarOpen}
-        onToggle={() => setSidebarOpen((prev) => !prev)}
-      />
+      <Sidebar isOpen={sidebarOpen} onToggle={toggleSidebar} />
 
       <main className="main-content">
         <form className="report-card" onSubmit={handleSubmit} noValidate>
@@ -114,14 +142,46 @@ function Report() {
               </p>
             </div>
 
-            <div className="report-dest">
-              <Select
-                id="report-destination"
-                label="Destination"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value as Destination)}
-                options={DESTINATIONS}
-              />
+            <div className="running-reports-actions">
+              <div className="report-dest">
+                <Input
+                  id="report-name"
+                  label="Nom du rapport"
+                  type="text"
+                  placeholder="ex: Export hebdomadaire"
+                  value={reportName}
+                  onChange={(e) => setReportName(e.target.value)}
+                />
+              </div>
+
+              <div className="report-dest">
+                <Select
+                  id="report-query"
+                  label="Requête associée"
+                  value={queryId}
+                  onChange={(e) => setQueryId(e.target.value)}
+                  options={
+                    queries.length > 0
+                      ? queries.map((q) => ({
+                          value: String(q.id),
+                          label: q.title,
+                        }))
+                      : [{ value: '', label: 'Aucune requête' }]
+                  }
+                />
+              </div>
+
+              <div className="report-dest">
+                <Select
+                  id="report-destination"
+                  label="Destination"
+                  value={destination}
+                  onChange={(e) =>
+                    setDestination(e.target.value as Destination)
+                  }
+                  options={REPORT_DESTINATIONS}
+                />
+              </div>
             </div>
           </div>
 
@@ -172,7 +232,7 @@ function Report() {
 
                 {periodicity === 'weekly' && (
                   <div className="days-grid">
-                    {DAYS.map((day) => (
+                    {REPORT_DAYS.map((day) => (
                       <label key={day} className="checkbox-label">
                         <input
                           type="checkbox"
@@ -227,14 +287,14 @@ function Report() {
                             label="Occurrence"
                             value={monthOrdinal}
                             onChange={(e) => setMonthOrdinal(e.target.value)}
-                            options={ORDINALS}
+                            options={REPORT_ORDINALS}
                           />
                           <Select
                             id="month-weekday"
                             label="Jour"
                             value={monthWeekday}
                             onChange={(e) => setMonthWeekday(e.target.value)}
-                            options={WEEKDAY_OPTIONS}
+                            options={REPORT_WEEKDAY_OPTIONS}
                           />
                         </>
                       )}
@@ -258,7 +318,7 @@ function Report() {
                       label="Mois"
                       value={yearMonth}
                       onChange={(e) => setYearMonth(e.target.value)}
-                      options={MONTHS}
+                      options={REPORT_MONTHS}
                     />
                   </>
                 )}
@@ -341,7 +401,7 @@ function Report() {
             <div className="report-section">
               <h3 className="section-title">Format</h3>
               <div className="radio-list">
-                {FORMATS.map((fmt) => (
+                {REPORT_FORMATS.map((fmt) => (
                   <label key={fmt} className="radio-item">
                     <input
                       type="radio"
@@ -415,14 +475,14 @@ function Report() {
           )}
 
           {feedback && (
-            <div className="feedback-banner success" role="status">
-              {feedback}
+            <div className={`feedback-banner ${feedback.type}`} role="status">
+              {feedback.message}
             </div>
           )}
 
           <div className="import-actions">
-            <Button type="submit" variant="primary">
-              Envoyer
+            <Button type="submit" variant="primary" disabled={loading}>
+              {loading ? 'Envoi...' : 'Envoyer'}
             </Button>
           </div>
         </form>

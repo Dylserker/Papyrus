@@ -1,18 +1,20 @@
 import { useState, type FormEvent } from 'react'
-import { AuthLayout } from '../../components/AuthLayout'
+import { useNavigate } from 'react-router'
+import { AuthLayout } from '../../components/AuthLayout/AuthLayout'
+import { register } from '../../services'
+import type { FeedbackMessage } from '../../types'
 
 function Register() {
+  const navigate = useNavigate()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error'
-    message: string
-  } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!fullName.trim() || !email.trim() || !password) {
       setFeedback({
@@ -28,10 +30,25 @@ function Register() {
       })
       return
     }
-    setFeedback({
-      type: 'success',
-      message: `Compte simulé pour ${fullName} (non relié au backend).`,
-    })
+
+    setLoading(true)
+    setFeedback(null)
+    try {
+      await register(fullName, email, password)
+      setFeedback({
+        type: 'success',
+        message: 'Compte créé avec succès. Redirection vers la connexion...',
+      })
+      setTimeout(() => navigate('/login'), 1000)
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : "Erreur lors de l'inscription.",
+      })
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -103,8 +120,8 @@ function Register() {
           </div>
         )}
 
-        <button type="submit" className="submit-btn">
-          Créer un compte
+        <button type="submit" className="submit-btn" disabled={loading}>
+          {loading ? 'Création...' : 'Créer un compte'}
         </button>
       </form>
     </AuthLayout>

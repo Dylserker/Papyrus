@@ -1,15 +1,8 @@
-import express from 'express';
-import type { Request, Response } from 'express';
+import { createApp } from './app.js'
+import { env } from './config/env.js'
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+const app = createApp()
 
-app.use(express.json());
-
-app.get('/', (req: Request, res: Response) => {
-    res.json({ message: 'API Express + TypeScript prête !' });
-});
-
-app.listen(PORT, () => {
-    console.log(`Serveur lancé sur http://localhost:${PORT}`);
-});
+app.listen(env.port, () => {
+  console.log(`Serveur Papyrus lancé sur http://localhost:${env.port}`)
+})
